@@ -9,13 +9,13 @@ import json
 import csv
 import os
 
-avro_file_path = "<insert the avro filename with the full path>"
-output_dir = "<insert the path to a directory where to save csv files >"
+avro_file_path = "/Users/cfriedric/Documents/MOSAL-project/data/raw/EmbracePlus/1/1/participant_data/2026-11-23/TEST01-3YKC61P17K/raw_data/v6/1-1-TEST01_1795443792.avro"
+output_dir = "../data/processed/EmbracePlus"
 
 ## Read Avro file
 reader = DataFileReader(open(avro_file_path, "rb"), DatumReader())
 schema = json.loads(reader.meta.get('avro.schema').decode('utf-8'))
-data= next(reader)
+data = next(reader)
 
 ## Print the Avro schema
 print(schema)

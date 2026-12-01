@@ -1,4 +1,4 @@
-# MOSAL-project
+# MoSAL-project
 
 # Access the S3 AWS Bucket
 ## AWS CLI
@@ -8,4 +8,4 @@
 - Sync the files locally (!! *files that are no longer available on S3 will be deleted*): `aws s3 sync ${ACCESS_URL} ${LOCAL_PATH}`
 
 ## AWS SDK
-- execute the python script "data_access/empatica_aws_bucket"
+- execute the script "data_access/main.ipynb"

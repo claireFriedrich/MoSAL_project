@@ -2,6 +2,9 @@ import boto3
 import os
 from tqdm import tqdm
 import pandas as pd
+import numpy as np
+
+from datetime import datetime
 
 from avro.datafile import DataFileReader
 from avro.io import DatumReader
@@ -62,7 +65,7 @@ def download_empatica_data_from_s3() -> None:
 
             count += 1
 
-    print(f"Done. {count} new file(s).")
+    print(f"✅ Done. {count} new file(s).")
 
 
 def concatenate_empatica_digital_biomarkers(path: str) -> None:
@@ -208,32 +211,54 @@ def convert_empatica_avro_to_csv(avro_file_path: str, output_dir: str) -> None:
         writer.writerows([[ts, step] for ts, step in zip(timestamp, steps["values"])])
 
 
+
 def concatenate_empatica_raw_csv(path: str) -> None:
     """
-    Concatenate all CSV files in the specified path into a single CSV file.
+    Concatenate all raw CSV files in the specified path into a single CSV file.
+    Per subject and per day.
    
 
     Parameters:
     - path (str): The directory containing the CSV files to concatenate.
-    - output_file (str): The name of the output CSV file. Default is 'aggregated_raw_data.csv'.
 
     Returns:
     - None
     """
-
-    output_file = "aggregated_raw_data.csv"
-
-    parts = path.split("/")
-    prefix = "-".join(parts[i] for i in (2, 4))
-    output_file = f"{prefix}_{output_file}"
-
-    files = sorted(f for f in Path(path).glob("*.csv") if f.name != output_file)
-
-    if not files:
-        print(f"No CSV files in {path}, skipping")
-        return
+    prefix = "-".join(path.split("/")[i] for i in (2, 4))
+    print(f"Prefix: {prefix}")
     
-    df = reduce(lambda left, right: pd.merge(left, right, how="outer", on=["timestamp_unix", "timestamp_iso", "participant_full_id", "missing_value_reason"]), (pd.read_csv(f) for f in files))
-    df.to_csv(os.path.join(path, output_file), index=False)
+    sensors = np.unique([s for s in sorted(f.stem.split("-")[-1] for f in Path(path).glob("*.csv"))])
+    print(f"Found sensors: {sensors}")
 
-    print(f"  Wrote {len(df)} rows from {len(files)} files")
+    for sensor in sensors:
+        sensor_path = os.path.join(path, f"{prefix}-{sensor}.csv")
+        if os.path.exists(sensor_path):
+            print(f"        ✅ Found {sensor} file: {sensor_path}")
+            continue
+        else:
+            files = sorted(Path(path).glob(f"*{sensor}.csv"))
+            if len(files) > 0:
+                print(f"Found {len(files)} {sensor} files, concatenating them into {sensor_path}")
+                dfs = [pd.read_csv(f) for f in files]
+                df_total = pd.concat(dfs, ignore_index=True)
+
+                if df_total.shape[0] != sum(df.shape[0] for df in dfs):
+                    print(f"!!! Warning: number of rows in total df ({df_total.shape[0]}) does not match sum of rows in individual dfs ({sum(df.shape[0] for df in dfs)})")
+                    continue
+                else:
+                    if "unix_timestamp" in df_total.columns:
+                        start_time_ok = df_total['unix_timestamp'].min() == dfs[0]['unix_timestamp'].min()
+                        end_time_ok = df_total['unix_timestamp'].max() == dfs[-1]['unix_timestamp'].max()
+
+                        if not start_time_ok:
+                            print(f"!!! Warning: start time of total df ({df_total['unix_timestamp'].min()}) does not match start time of first df ({dfs[0]['unix_timestamp'].min()})")
+                        if not end_time_ok:
+                            print(f"!!! Warning: end time of total df ({df_total['unix_timestamp'].max()}) does not match end time of last df ({dfs[-1]['unix_timestamp'].max()})")
+                        else:
+                            print(f"Total recording duration : {datetime.utcfromtimestamp(int(df_total['unix_timestamp'].max() - df_total['unix_timestamp'].min())*1e-6).strftime('%H:%M:%S')} (%HH:MM:SS)")
+                    df_total.to_csv(sensor_path, index=False)
+            else:
+                print(f"No {sensor} files found in {path}")
+
+        print("---------------")
+    
